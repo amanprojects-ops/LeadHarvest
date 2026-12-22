@@ -13,6 +13,7 @@
     <script type="text/javascript" src="lib/xlsx.full.min.js"></script>
     <script src="js/util.js"></script>
     <script src="js/filters.js"></script>
+    <script src="js/apiClient.js"></script>
 </head>
 
 <body>
@@ -36,6 +37,10 @@
                     </div>
                 </div>
                 <div class="toolbar-right">
+                    <button id="open-sync-modal" class="btn btn-sync" title="Safely sync leads to your Laravel Admin Panel API">
+                        <span class="sync-dot" id="sync-status-dot"></span>
+                        <span id="open-sync-label">Sync to Admin API</span>
+                    </button>
                     <button id="download-csv" class="btn btn-csv" title="Download currently filtered leads as CSV">
                         Download CSV
                     </button>
@@ -195,6 +200,88 @@
             </div>
         </div>
     </div>
+
+    <!-- Safe API Sync Modal -->
+    <div id="sync-modal" class="gms-modal-backdrop" style="display: none;" aria-hidden="true">
+        <div class="gms-modal" role="dialog" aria-labelledby="sync-modal-title">
+            <div class="gms-modal-header">
+                <div>
+                    <h2 id="sync-modal-title">Sync Leads to Admin Panel API</h2>
+                    <p class="gms-modal-sub">Sanctum Bearer Auth &bull; Idempotent Chunks (50/req) &bull; Opt-Out Safe</p>
+                </div>
+                <button type="button" id="close-sync-modal" class="gms-modal-close" aria-label="Close">&times;</button>
+            </div>
+
+            <div class="gms-modal-body">
+                <div class="sync-field">
+                    <label for="sync-base-url">API Base URL</label>
+                    <input type="text" id="sync-base-url" placeholder="http://localhost/AmanProjects or https://amanprojects.com" />
+                </div>
+
+                <!-- Connection Banner -->
+                <div id="sync-connected-box" class="sync-connected-box" style="display: none;">
+                    <div>
+                        <strong id="sync-connected-user">Connected</strong>
+                        <div class="sync-connected-meta" id="sync-connected-meta"></div>
+                    </div>
+                    <button type="button" id="sync-disconnect-btn" class="btn-sync-danger">Disconnect</button>
+                </div>
+
+                <!-- Auth Tabs (shown when disconnected or reconnecting) -->
+                <div id="sync-auth-section">
+                    <div class="sync-auth-tabs">
+                        <button type="button" class="sync-auth-tab active" data-auth-tab="token">Bearer Token (Recommended)</button>
+                        <button type="button" class="sync-auth-tab" data-auth-tab="login">Email &amp; Password</button>
+                    </div>
+
+                    <div id="sync-tab-token" class="sync-auth-pane">
+                        <div class="sync-field">
+                            <label for="sync-token-input">Sanctum API Token (from Admin → API Tokens)</label>
+                            <input type="password" id="sync-token-input" placeholder="Paste your personal access token..." autocomplete="off" />
+                        </div>
+                        <button type="button" id="sync-verify-token-btn" class="btn btn-xlsx w-full">Verify &amp; Save Token</button>
+                    </div>
+
+                    <div id="sync-tab-login" class="sync-auth-pane" style="display: none;">
+                        <div class="sync-field">
+                            <label for="sync-email-input">Admin Email</label>
+                            <input type="email" id="sync-email-input" placeholder="admin@example.com" autocomplete="username" />
+                        </div>
+                        <div class="sync-field">
+                            <label for="sync-password-input">Password</label>
+                            <input type="password" id="sync-password-input" placeholder="Enter password" autocomplete="current-password" />
+                        </div>
+                        <button type="button" id="sync-login-btn" class="btn btn-xlsx w-full">Sign In &amp; Connect</button>
+                    </div>
+                </div>
+
+                <!-- Sync Scope & Action -->
+                <div class="sync-divider"></div>
+
+                <div class="sync-field">
+                    <label for="sync-scope">Which leads to sync?</label>
+                    <select id="sync-scope">
+                        <option value="filtered">Currently Filtered Leads</option>
+                        <option value="all_deduped">All Deduplicated Leads</option>
+                    </select>
+                </div>
+
+                <div id="sync-progress-wrap" style="display: none;">
+                    <div class="sync-progress-bar">
+                        <div id="sync-progress-fill" class="sync-progress-fill"></div>
+                    </div>
+                    <div id="sync-progress-text" class="sync-progress-text">Preparing...</div>
+                </div>
+
+                <div id="sync-feedback" class="sync-feedback" style="display: none;"></div>
+
+                <button type="button" id="start-sync-btn" class="btn btn-csv w-full" style="justify-content: center;">
+                    Sync Leads Now
+                </button>
+            </div>
+        </div>
+    </div>
+
     <script src="js/dashboard.js"></script>
 </body>
 
