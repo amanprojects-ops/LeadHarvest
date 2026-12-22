@@ -27,8 +27,14 @@
             <p class="tagline">Extract leads from Google Maps in one click</p>
         </div>
 
-        <!-- Search Section -->
-        <div class="search-section">
+        <!-- Mode Tabs -->
+        <div class="mode-tabs">
+            <button type="button" class="mode-tab active" data-mode="single">Single Search</button>
+            <button type="button" class="mode-tab" data-mode="batch">Multi-Keyword Batch</button>
+        </div>
+
+        <!-- Single Search Section -->
+        <div class="search-section" id="singleModeSection">
             <div class="input-wrapper">
                 <input type="text" id="searchInput" placeholder="e.g. coffee shops near New York"
                     value="coffee shop near new york" />
@@ -45,6 +51,62 @@
                 </svg>
                 Search Google Maps
             </button>
+        </div>
+
+        <!-- Multi-Keyword Safe Batch Section -->
+        <div class="batch-section" id="batchModeSection" style="display: none;">
+            <div class="batch-header">
+                <label for="batchKeywords">Keywords (1 per line)</label>
+                <span class="batch-count-badge" id="batchKeywordCount">0 keywords</span>
+            </div>
+            <textarea id="batchKeywords" rows="4"
+                placeholder="dentist in jaipur&#10;dental clinic in jodhpur&#10;physiotherapist in udaipur"></textarea>
+
+            <div class="batch-options-grid">
+                <div class="batch-opt">
+                    <label for="batchDelayMin">Delay Min (s)</label>
+                    <input type="number" id="batchDelayMin" min="5" max="120" value="8" />
+                </div>
+                <div class="batch-opt">
+                    <label for="batchDelayMax">Delay Max (s)</label>
+                    <input type="number" id="batchDelayMax" min="5" max="180" value="15" />
+                </div>
+                <div class="batch-opt">
+                    <label for="batchMaxPerKw">Max / Keyword</label>
+                    <input type="number" id="batchMaxPerKw" min="0" max="500" value="60" title="0 = scrape all available" />
+                </div>
+            </div>
+
+            <label class="batch-checkbox">
+                <input type="checkbox" id="batchClearBefore" />
+                <span>Clear old leads before starting batch</span>
+            </label>
+
+            <div class="batch-safety-note">
+                🛡️ Runs safely in <strong>1 tab sequentially</strong> with random cooldowns &amp; auto-pause on CAPTCHA.
+            </div>
+
+            <div id="batchError" class="batch-error" style="display: none;"></div>
+
+            <button id="startBatchBtn" class="btn-primary">
+                Start Safe Batch Scrape
+            </button>
+        </div>
+
+        <!-- Live Batch Status Card -->
+        <div id="batchStatusCard" class="batch-status-card" style="display: none;">
+            <div class="batch-status-top">
+                <span id="batchStatusTitle">Batch Running</span>
+                <span id="batchStatusProgress">0 / 0</span>
+            </div>
+            <div class="batch-status-bar">
+                <div class="batch-status-bar-fill" id="batchStatusBarFill"></div>
+            </div>
+            <div id="batchStatusText" class="batch-status-text"></div>
+            <div class="batch-status-actions">
+                <button type="button" id="popupBatchPauseBtn" class="batch-mini-btn">Pause</button>
+                <button type="button" id="popupBatchStopBtn" class="batch-mini-btn danger">Stop</button>
+            </div>
         </div>
 
         <!-- Stats Section -->
@@ -78,7 +140,37 @@
                     <span class="stat-label">Exports</span>
                 </div>
             </div>
+            <div class="stat-card">
+                <div class="stat-icon stat-icon-mobile">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <rect x="5" y="2" width="14" height="20" rx="2" ry="2"></rect>
+                        <line x1="12" y1="18" x2="12.01" y2="18"></line>
+                    </svg>
+                </div>
+                <div class="stat-info">
+                    <span class="stat-number" id="totalMobile">0</span>
+                    <span class="stat-label">IN Mobile</span>
+                </div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon stat-icon-noweb">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line>
+                    </svg>
+                </div>
+                <div class="stat-info">
+                    <span class="stat-number" id="totalNoWeb">0</span>
+                    <span class="stat-label">No Website</span>
+                </div>
+            </div>
         </div>
+
+        <button id="openDashboardBtn" class="btn-secondary">
+            Open Leads Dashboard &amp; Filters →
+        </button>
 
         <!-- Quick Tips -->
         <div class="tips-section">
@@ -95,6 +187,7 @@
             </a>
         </div>
     </div>
+    <script src="js/filters.js"></script>
     <script src="js/popup.js"></script>
 </body>
 
