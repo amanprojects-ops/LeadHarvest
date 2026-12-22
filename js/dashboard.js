@@ -484,6 +484,9 @@
       applyFilters();
     });
 
+    // Safe API Sync Modal bindings
+    bindSyncModal();
+
     // Live refresh when scraping adds more leads in another tab
     if (chrome.storage && chrome.storage.onChanged) {
       chrome.storage.onChanged.addListener((changes, area) => {
@@ -496,6 +499,207 @@
         }
       });
     }
+  }
+
+  function bindSyncModal() {
+    if (!window.GMSApiClient) return;
+
+    const modal = document.getElementById("sync-modal");
+    const openBtn = document.getElementById("open-sync-modal");
+    const closeBtn = document.getElementById("close-sync-modal");
+    const statusDot = document.getElementById("sync-status-dot");
+    const openLabel = document.getElementById("open-sync-label");
+    const baseUrlInput = document.getElementById("sync-base-url");
+    const connectedBox = document.getElementById("sync-connected-box");
+    const connectedUser = document.getElementById("sync-connected-user");
+    const connectedMeta = document.getElementById("sync-connected-meta");
+    const authSection = document.getElementById("sync-auth-section");
+    const disconnectBtn = document.getElementById("sync-disconnect-btn");
+    const tokenInput = document.getElementById("sync-token-input");
+    const verifyTokenBtn = document.getElementById("sync-verify-token-btn");
+    const emailInput = document.getElementById("sync-email-input");
+    const passwordInput = document.getElementById("sync-password-input");
+    const loginBtn = document.getElementById("sync-login-btn");
+    const scopeSelect = document.getElementById("sync-scope");
+    const startSyncBtn = document.getElementById("start-sync-btn");
+    const progressWrap = document.getElementById("sync-progress-wrap");
+    const progressFill = document.getElementById("sync-progress-fill");
+    const progressText = document.getElementById("sync-progress-text");
+    const feedback = document.getElementById("sync-feedback");
+
+    function showFeedback(type, msg) {
+      if (!feedback) return;
+      feedback.className = `sync-feedback ${type}`;
+      feedback.textContent = msg;
+      feedback.style.display = "block";
+    }
+
+    function updateScopeCounts() {
+      if (!scopeSelect) return;
+      const dedupedCount = GMSFilters.deduplicateLeads(allEnrichedLeads).length;
+      scopeSelect.options[0].textContent = `Currently Filtered Leads (${filteredLeads.length})`;
+      scopeSelect.options[1].textContent = `All Deduplicated Leads (${dedupedCount})`;
+    }
+
+    async function refreshConnectionUI() {
+      const cfg = await GMSApiClient.getConfig();
+      if (baseUrlInput && !baseUrlInput.value) {
+        baseUrlInput.value = cfg.baseUrl;
+      }
+      const isConnected = Boolean(cfg.token);
+      if (statusDot) statusDot.classList.toggle("connected", isConnected);
+      if (openLabel) openLabel.textContent = isConnected ? "Sync to Admin API ✓" : "Sync to Admin API";
+      if (connectedBox) connectedBox.style.display = isConnected ? "flex" : "none";
+      if (authSection) authSection.style.display = isConnected ? "none" : "block";
+      if (startSyncBtn) startSyncBtn.disabled = !isConnected;
+      if (isConnected) {
+        if (connectedUser) connectedUser.textContent = `Connected: ${cfg.userName || cfg.userEmail || "API Operator"}`;
+        if (connectedMeta) {
+          const last = cfg.lastSyncAt
+            ? `Last sync: ${new Date(cfg.lastSyncAt).toLocaleString()}`
+            : cfg.baseUrl;
+          connectedMeta.textContent = `${cfg.userEmail ? cfg.userEmail + " · " : ""}${last}`;
+        }
+      }
+      updateScopeCounts();
+    }
+
+    function openModal() {
+      if (!modal) return;
+      if (feedback) feedback.style.display = "none";
+      if (progressWrap) progressWrap.style.display = "none";
+      updateScopeCounts();
+      refreshConnectionUI();
+      modal.style.display = "flex";
+      modal.setAttribute("aria-hidden", "false");
+    }
+
+    function closeModal() {
+      if (!modal) return;
+      modal.style.display = "none";
+      modal.setAttribute("aria-hidden", "true");
+    }
+
+    openBtn?.addEventListener("click", openModal);
+    closeBtn?.addEventListener("click", closeModal);
+    modal?.addEventListener("click", (e) => {
+      if (e.target === modal) closeModal();
+    });
+
+    // Auth tabs
+    document.querySelectorAll(".sync-auth-tab").forEach((tab) => {
+      tab.addEventListener("click", () => {
+        document.querySelectorAll(".sync-auth-tab").forEach((t) => t.classList.remove("active"));
+        tab.classList.add("active");
+        const which = tab.dataset.authTab;
+        document.getElementById("sync-tab-token").style.display = which === "token" ? "block" : "none";
+        document.getElementById("sync-tab-login").style.display = which === "login" ? "block" : "none";
+      });
+    });
+
+    verifyTokenBtn?.addEventListener("click", async () => {
+      verifyTokenBtn.disabled = true;
+      verifyTokenBtn.textContent = "Verifying...";
+      const res = await GMSApiClient.verifyToken(baseUrlInput.value, tokenInput.value);
+      verifyTokenBtn.disabled = false;
+      verifyTokenBtn.textContent = "Verify & Save Token";
+      if (!res.ok) {
+        showFeedback("error", res.error);
+        return;
+      }
+      tokenInput.value = "";
+      showFeedback("success", `Connected as ${res.user?.name || res.user?.email || "Admin"}!`);
+      await refreshConnectionUI();
+    });
+
+    loginBtn?.addEventListener("click", async () => {
+      loginBtn.disabled = true;
+      loginBtn.textContent = "Signing in...";
+      const res = await GMSApiClient.loginWithPassword(
+        baseUrlInput.value,
+        emailInput.value,
+        passwordInput.value
+      );
+      loginBtn.disabled = false;
+      loginBtn.textContent = "Sign In & Connect";
+      if (!res.ok) {
+        showFeedback("error", res.error);
+        return;
+      }
+      passwordInput.value = "";
+      showFeedback("success", `Signed in as ${res.user?.name || res.user?.email || "Admin"}!`);
+      await refreshConnectionUI();
+    });
+
+    disconnectBtn?.addEventListener("click", async () => {
+      await GMSApiClient.revokeAndDisconnect();
+      showFeedback("info", "Disconnected and token revoked.");
+      await refreshConnectionUI();
+    });
+
+    startSyncBtn?.addEventListener("click", async () => {
+      const scope = scopeSelect?.value || "filtered";
+      const targetLeads =
+        scope === "all_deduped"
+          ? GMSFilters.deduplicateLeads(allEnrichedLeads)
+          : filteredLeads.slice();
+
+      if (targetLeads.length === 0) {
+        showFeedback("error", "No leads available in the selected scope.");
+        return;
+      }
+
+      // Persist latest Base URL if edited
+      await GMSApiClient.saveConfig({ baseUrl: baseUrlInput.value });
+
+      startSyncBtn.disabled = true;
+      startSyncBtn.textContent = "Syncing...";
+      if (progressWrap) progressWrap.style.display = "block";
+      if (progressFill) progressFill.style.width = "5%";
+      if (progressText) progressText.textContent = `Sending ${targetLeads.length} leads in safe chunks...`;
+      if (feedback) feedback.style.display = "none";
+
+      const res = await GMSApiClient.syncLeadsChunked(targetLeads, {
+        keyword: document.getElementById("filter-keyword")?.value !== "all"
+          ? document.getElementById("filter-keyword")?.value
+          : "",
+        onProgress: ({ currentChunk, totalChunks, done, total }) => {
+          const pct = Math.round((done / Math.max(1, total)) * 100);
+          if (progressFill) progressFill.style.width = `${pct}%`;
+          if (progressText) {
+            progressText.textContent = `Chunk ${currentChunk}/${totalChunks} · ${done}/${total} leads synced`;
+          }
+        },
+      });
+
+      startSyncBtn.disabled = false;
+      startSyncBtn.textContent = "Sync Leads Now";
+
+      if (!res.ok) {
+        showFeedback("error", res.error || "Sync failed.");
+        if (res.status === 401) {
+          await GMSApiClient.clearAuth();
+          await refreshConnectionUI();
+        }
+        return;
+      }
+
+      const s = res.summary;
+      if (progressFill) progressFill.style.width = "100%";
+      showFeedback(
+        "success",
+        `✓ Sync complete! Inserted: ${s.inserted} · Updated: ${s.updated} · Skipped (opt-out): ${s.skipped} · Failed: ${s.failed}`
+      );
+      const exportInfo = document.getElementById("export-info");
+      if (exportInfo) {
+        exportInfo.textContent = `✓ Synced ${s.total} leads to Admin API (${s.inserted} new, ${s.updated} updated)`;
+        exportInfo.style.color = "#10b981";
+      }
+      await refreshConnectionUI();
+    });
+
+    // Boot indicator check
+    refreshConnectionUI();
   }
 
   document.addEventListener("DOMContentLoaded", function () {
