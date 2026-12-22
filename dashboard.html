@@ -12,6 +12,7 @@
     <script type="text/javascript" src="lib/tabulator/js/tabulator.min.js"></script>
     <script type="text/javascript" src="lib/xlsx.full.min.js"></script>
     <script src="js/util.js"></script>
+    <script src="js/filters.js"></script>
 </head>
 
 <body>
@@ -28,34 +29,157 @@
                                 <circle cx="12" cy="10" r="3"></circle>
                             </svg>
                         </div>
-                        <h1>Leads Dashboard</h1>
+                        <div>
+                            <h1>Leads Dashboard</h1>
+                            <p class="toolbar-subtitle">Indian Mobile, Email &amp; Website Validation + Smart Groups</p>
+                        </div>
                     </div>
                 </div>
                 <div class="toolbar-right">
-                    <button id="download-csv" class="btn btn-csv">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                            <polyline points="7 10 12 15 17 10"></polyline>
-                            <line x1="12" y1="15" x2="12" y2="3"></line>
-                        </svg>
+                    <button id="download-csv" class="btn btn-csv" title="Download currently filtered leads as CSV">
                         Download CSV
                     </button>
-                    <button id="download-xlsx" class="btn btn-xlsx">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                            <polyline points="7 10 12 15 17 10"></polyline>
-                            <line x1="12" y1="15" x2="12" y2="3"></line>
-                        </svg>
+                    <button id="download-xlsx" class="btn btn-xlsx" title="Download currently filtered leads as Excel">
                         Download XLSX
                     </button>
+                    <button id="download-grouped-xlsx" class="btn btn-grouped" title="Export every lead group into its own Excel sheet">
+                        Export Groups (Multi-Sheet XLSX)
+                    </button>
+                </div>
+            </div>
+
+            <!-- KPI Summary Cards -->
+            <div class="kpi-grid" id="kpi-grid">
+                <div class="kpi-card" data-group="all">
+                    <span class="kpi-label">Total Leads</span>
+                    <span class="kpi-value" id="kpi-total">0</span>
+                </div>
+                <div class="kpi-card kpi-good" data-group="valid_mobile">
+                    <span class="kpi-label">Valid IN Mobile</span>
+                    <span class="kpi-value" id="kpi-mobile">0</span>
+                </div>
+                <div class="kpi-card kpi-warn" data-group="no_mobile">
+                    <span class="kpi-label">No IN Mobile</span>
+                    <span class="kpi-value" id="kpi-no-mobile">0</span>
+                </div>
+                <div class="kpi-card kpi-good" data-group="valid_email">
+                    <span class="kpi-label">Valid Email</span>
+                    <span class="kpi-value" id="kpi-email">0</span>
+                </div>
+                <div class="kpi-card kpi-warn" data-group="no_email">
+                    <span class="kpi-label">No / Invalid Email</span>
+                    <span class="kpi-value" id="kpi-no-email">0</span>
+                </div>
+                <div class="kpi-card kpi-cyan" data-group="own_website">
+                    <span class="kpi-label">Own Website</span>
+                    <span class="kpi-value" id="kpi-web">0</span>
+                </div>
+                <div class="kpi-card kpi-danger" data-group="no_website">
+                    <span class="kpi-label">No Website</span>
+                    <span class="kpi-value" id="kpi-no-web">0</span>
+                </div>
+            </div>
+
+            <!-- Group Filter Pills -->
+            <div class="groups-panel">
+                <div class="groups-header">
+                    <span class="groups-title">Quick Lead Groups</span>
+                    <span class="groups-hint">Click any group to isolate leads instantly (exports follow active group)</span>
+                </div>
+                <div class="group-pills" id="group-pills"></div>
+            </div>
+
+            <!-- Advanced Filter Controls -->
+            <div class="filters-bar">
+                <div class="filter-item filter-search">
+                    <label for="filter-search">Search</label>
+                    <input type="text" id="filter-search" placeholder="Name, phone, email, website, city..." />
+                </div>
+                <div class="filter-item">
+                    <label for="filter-phone">Phone (India)</label>
+                    <select id="filter-phone">
+                        <option value="all">All</option>
+                        <option value="mobile">Valid IN Mobile (6-9)</option>
+                        <option value="no_mobile">No IN Mobile</option>
+                        <option value="landline">Landline (STD)</option>
+                        <option value="toll_free">Toll-Free (1800/1860)</option>
+                        <option value="international">International</option>
+                        <option value="invalid">Invalid / Dummy</option>
+                        <option value="missing">Missing</option>
+                    </select>
+                </div>
+                <div class="filter-item">
+                    <label for="filter-email">Email Status</label>
+                    <select id="filter-email">
+                        <option value="all">All</option>
+                        <option value="has_valid">Has Valid Email</option>
+                        <option value="business">Business Domain Email</option>
+                        <option value="free">Free Email (Gmail/etc)</option>
+                        <option value="no_email">No / Invalid Email</option>
+                        <option value="invalid">Invalid Only</option>
+                        <option value="missing">Missing Only</option>
+                    </select>
+                </div>
+                <div class="filter-item">
+                    <label for="filter-website">Website Status</label>
+                    <select id="filter-website">
+                        <option value="all">All</option>
+                        <option value="own_website">Own Website</option>
+                        <option value="no_website">No Own Website</option>
+                        <option value="social_or_directory">Social / Directory Only</option>
+                        <option value="invalid">Invalid URL</option>
+                        <option value="missing">Missing Only</option>
+                    </select>
+                </div>
+                <div class="filter-item">
+                    <label for="filter-rating">Min Rating</label>
+                    <select id="filter-rating">
+                        <option value="0">Any</option>
+                        <option value="3">3.0+</option>
+                        <option value="3.5">3.5+</option>
+                        <option value="4">4.0+</option>
+                        <option value="4.5">4.5+</option>
+                    </select>
+                </div>
+                <div class="filter-item">
+                    <label for="filter-reviews">Min Reviews</label>
+                    <select id="filter-reviews">
+                        <option value="0">Any</option>
+                        <option value="10">10+</option>
+                        <option value="50">50+</option>
+                        <option value="100">100+</option>
+                    </select>
+                </div>
+                <div class="filter-item">
+                    <label for="filter-keyword">Keyword</label>
+                    <select id="filter-keyword">
+                        <option value="all">All Keywords</option>
+                    </select>
+                </div>
+                <div class="filter-item">
+                    <label for="filter-groupby">Group Rows By</label>
+                    <select id="filter-groupby">
+                        <option value="">No Grouping</option>
+                        <option value="searchKeyword">Search Keyword</option>
+                        <option value="leadGroup">Lead Segment</option>
+                        <option value="phoneLabel">Phone Type</option>
+                        <option value="emailLabel">Email Status</option>
+                        <option value="websiteLabel">Website Status</option>
+                        <option value="category">Category</option>
+                    </select>
+                </div>
+                <div class="filter-actions">
+                    <label class="dedupe-label" title="Remove duplicate leads by Place ID, mobile, or name+address">
+                        <input type="checkbox" id="filter-dedupe" checked />
+                        <span>Remove Duplicates</span>
+                    </label>
+                    <button id="reset-filters" class="btn-reset">Reset</button>
                 </div>
             </div>
 
             <!-- Status Row -->
             <div class="status-info">
-                <span id="lead-count">0 leads found</span>
+                <span id="lead-count">0 leads shown</span>
                 <span id="export-info"></span>
             </div>
             <div><span id="datastatus"></span></div>
