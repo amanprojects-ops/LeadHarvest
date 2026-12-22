@@ -11,7 +11,9 @@
     },
     "content_scripts": [{
             "matches": [
-                "https://www.google.com/maps/*",
+                "https://www.google.com/maps*",
+                "https://maps.google.com/*",
+                "https://maps.google.co.in/*",
                 "https://www.google.ad/maps/*",
                 "https://www.google.ae/maps/*",
                 "https://www.google.ac/maps/*",
@@ -210,14 +212,16 @@
                 "https://www.google.co.zm/maps/*",
                 "https://www.google.co.zw/maps/*"
             ],
-            "js": ["contentScript2.js"],
-            "css": ["css/contentScript.css"],
+            "js": ["injected.js"],
+            "world": "MAIN",
             "all_frames": false,
             "run_at": "document_start"
         },
         {
             "matches": [
-                "https://www.google.com/maps/*",
+                "https://www.google.com/maps*",
+                "https://maps.google.com/*",
+                "https://maps.google.co.in/*",
                 "https://www.google.ad/maps/*",
                 "https://www.google.ae/maps/*",
                 "https://www.google.ac/maps/*",
@@ -416,10 +420,10 @@
                 "https://www.google.co.zm/maps/*",
                 "https://www.google.co.zw/maps/*"
             ],
-            "js": ["contentScript.js"],
+            "js": ["js/filters.js", "contentScript.js"],
             "css": ["css/contentScript.css"],
             "all_frames": false,
-            "run_at": "document_end"
+            "run_at": "document_start"
         }
     ],
     "action": {
@@ -434,6 +438,7 @@
         "resources": [
             "dashboard.html",
             "injected.js",
+            "js/filters.js",
             "css/*"
         ],
         "matches": ["<all_urls>"]
