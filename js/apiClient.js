@@ -120,14 +120,25 @@
     const latitude = !isNaN(latNum) && latNum >= -90 && latNum <= 90 ? Number(latNum.toFixed(7)) : null;
     const longitude = !isNaN(lngNum) && lngNum >= -180 && lngNum <= 180 ? Number(lngNum.toFixed(7)) : null;
 
-    // Contacts array
+    // Contacts array (deduplicated by type + normalized value)
     const contacts = [];
+    const seenContacts = new Set();
+    const pushContact = (type, value, isPrimary) => {
+      const val = truncate(value, 255);
+      if (!val) return;
+      const norm = type === "email" ? val.toLowerCase() : val.replace(/[^\d+]/g, "");
+      const key = `${type}:${norm}`;
+      if (!norm || seenContacts.has(key)) return;
+      seenContacts.add(key);
+      contacts.push({ type, value: val, is_primary: Boolean(isPrimary) });
+    };
+
     if (enriched.isValidIndianMobile && enriched.nationalMobile) {
       const e164 = `+91${enriched.nationalMobile}`;
-      contacts.push({ type: "mobile", value: e164, is_primary: true });
-      contacts.push({ type: "whatsapp", value: e164, is_primary: false });
+      pushContact("mobile", e164, true);
+      pushContact("whatsapp", e164, false);
     } else if (primaryPhone) {
-      contacts.push({ type: "phone", value: primaryPhone, is_primary: true });
+      pushContact("phone", primaryPhone, true);
     }
 
     const emailList = String(enriched.cleanEmail || enriched.email || "")
@@ -135,7 +146,7 @@
       .map((s) => s.trim())
       .filter((s) => s.includes("@"));
     emailList.slice(0, 5).forEach((em, idx) => {
-      contacts.push({ type: "email", value: truncate(em, 255), is_primary: idx === 0 });
+      pushContact("email", em, idx === 0);
     });
 
     // Social profiles array
@@ -291,9 +302,18 @@
       return { ok: false, error: "Not connected. Please add an API Token or sign in first." };
     }
 
-    const mapped = (Array.isArray(rawLeads) ? rawLeads : [])
-      .map(mapLeadToPayload)
-      .filter(Boolean);
+    // Deduplicate by google_place_id so a single batch never hits UNIQUE constraint errors
+    const seenPlaceIds = new Set();
+    const mapped = [];
+    for (const raw of Array.isArray(rawLeads) ? rawLeads : []) {
+      const item = mapLeadToPayload(raw);
+      if (!item) continue;
+      if (item.google_place_id) {
+        if (seenPlaceIds.has(item.google_place_id)) continue;
+        seenPlaceIds.add(item.google_place_id);
+      }
+      mapped.push(item);
+    }
 
     if (mapped.length === 0) {
       return { ok: false, error: "No valid leads to sync." };
@@ -344,8 +364,9 @@
             },
             body: bodyPayload,
           });
-          // Retry once only on transient 5xx server error using the SAME idempotency key
-          if (res.status >= 500 && attempt < 2) {
+          // Retry once ONLY on transient gateway errors (502/503/504) using the same idempotency key.
+          // Never auto-retry HTTP 500 — that hides the real server error behind a duplicate batch key!
+          if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt < 2) {
             await new Promise((r) => setTimeout(r, 1200));
             continue;
           }
