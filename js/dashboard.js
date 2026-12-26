@@ -75,6 +75,7 @@
         },
       },
       { title: "Lead Group", field: "leadGroup", width: 210, resizable: true },
+      { title: "Skip Reason", field: "skipReason", width: 175, resizable: true },
       { title: "Keyword", field: "searchKeyword", width: 170, resizable: true },
       {
         title: "Phone Type",
@@ -660,6 +661,8 @@
       if (feedback) feedback.style.display = "none";
 
       const res = await GMSApiClient.syncLeadsChunked(targetLeads, {
+        skipGovt: Boolean(document.getElementById("sync-skip-govt")?.checked),
+        skipNoContact: Boolean(document.getElementById("sync-skip-nocontact")?.checked),
         keyword: document.getElementById("filter-keyword")?.value !== "all"
           ? document.getElementById("filter-keyword")?.value
           : "",
@@ -686,9 +689,14 @@
 
       const s = res.summary;
       if (progressFill) progressFill.style.width = "100%";
+      const extraSkipped = [];
+      if (s.skippedGovt) extraSkipped.push(`Govt: ${s.skippedGovt}`);
+      if (s.skippedNoContact) extraSkipped.push(`No-Contact: ${s.skippedNoContact}`);
+      if (s.skippedLocalBlocked) extraSkipped.push(`Previously Deleted/Blocked: ${s.skippedLocalBlocked}`);
+      const skipDetail = extraSkipped.length ? ` (${extraSkipped.join(", ")})` : "";
       showFeedback(
         "success",
-        `✓ Sync complete! Inserted: ${s.inserted} · Updated: ${s.updated} · Skipped (opt-out): ${s.skipped} · Failed: ${s.failed}`
+        `✓ Sync complete! Inserted: ${s.inserted} · Updated: ${s.updated} · Skipped: ${s.skipped + (s.skippedGovt || 0) + (s.skippedNoContact || 0)}${skipDetail} · Failed: ${s.failed}`
       );
       const exportInfo = document.getElementById("export-info");
       if (exportInfo) {

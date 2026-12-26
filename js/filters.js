@@ -73,6 +73,27 @@
     "wixsite.com", "weebly.com", "wordpress.com", "myshopify.com", "dukaan.app", "mydukaan.io",
   ];
 
+  // Indian Government institutions, schools, colleges & public offices (low conversion / non-target)
+  const GOVT_NAME_PATTERN = /\b(govt\.?|government|sarkari|rajkiya|kendriya\s+vidyalaya|jawahar\s+navodaya|navodaya\s+vidyalaya|jnv|zilla\s+parishad|zila\s+parishad|panchayat|collectorate|block\s+office|tehsil|tahsil|taluka|thana|police\s+station|post\s+office|railway\s+station|district\s+court|high\s+court|nagar\s+nigam|nagar\s+parishad|municipality|municipal\s+corp|anganwadi|primary\s+health\s+cent(?:er|re)|phc\b|chc\b|sub[\s-]?cent(?:er|re)|sadar\s+hospital|civil\s+hospital|district\s+hospital|s\.?d\.?o\.?\s+office|d\.?m\.?\s+office|b\.?d\.?o\.?\s+office|c\.?o\.?\s+office|electricity\s+board|bsnl|lic\s+of\s+india|govt\s+girls|govt\s+boys|utkramit\s+madhya\s+vidyalaya|prathmik\s+vidyalaya|madhya\s+vidyalaya|uchch\s+vidyalaya|mahavidyalaya|rajkiya\s+inter\s+college)\b/i;
+
+  function detectGovtOrNonTarget(lead) {
+    const text = [lead?.name, lead?.category].filter(Boolean).join(" ").trim();
+    if (!text) return { isGovt: false, reason: "" };
+    const m = text.match(GOVT_NAME_PATTERN);
+    if (m) {
+      return { isGovt: true, reason: `Govt/Public (${m[0].trim()})` };
+    }
+    const email = String(lead?.email || "").toLowerCase();
+    if (email.includes(".gov.in") || email.includes(".nic.in")) {
+      return { isGovt: true, reason: "Govt Domain (.gov.in/.nic.in)" };
+    }
+    const web = String(lead?.website || "").toLowerCase();
+    if (web.includes(".gov.in") || web.includes(".nic.in")) {
+      return { isGovt: true, reason: "Govt Website (.gov.in/.nic.in)" };
+    }
+    return { isGovt: false, reason: "" };
+  }
+
   function isRepeatingDigits(digits) {
     return /^(\d)\1{6,}$/.test(digits);
   }
@@ -480,6 +501,17 @@
     const phoneInfo = validateIndianPhone(lead.phone);
     const emailInfo = validateEmail(lead.email);
     const webInfo = validateWebsite(lead.website);
+    const govtInfo = detectGovtOrNonTarget(lead);
+    const hasAnyContact = phoneInfo.type !== "missing" && phoneInfo.type !== "invalid"
+      ? true
+      : emailInfo.hasValidEmail;
+    const isNoContactJunk = !hasAnyContact;
+    const isSkipRecommended = govtInfo.isGovt || isNoContactJunk;
+    const skipReason = govtInfo.isGovt
+      ? govtInfo.reason
+      : isNoContactJunk
+        ? "No Phone & No Email"
+        : "";
 
     return {
       ...lead,
@@ -502,8 +534,17 @@
       websiteDomain: webInfo.domain,
       hasOwnWebsite: webInfo.hasOwnWebsite,
 
-      leadGroup: computeLeadGroup(phoneInfo, emailInfo, webInfo),
-      qualityScore: computeQualityScore(lead, phoneInfo, emailInfo, webInfo),
+      isGovt: govtInfo.isGovt,
+      isNoContactJunk,
+      isSkipRecommended,
+      skipReason,
+
+      leadGroup: govtInfo.isGovt
+        ? "Govt / Public (Skip)"
+        : isNoContactJunk
+          ? "No Contact Junk (Skip)"
+          : computeLeadGroup(phoneInfo, emailInfo, webInfo),
+      qualityScore: isSkipRecommended ? 0 : computeQualityScore(lead, phoneInfo, emailInfo, webInfo),
     };
   }
 
@@ -580,6 +621,12 @@
       label: "Invalid Website",
       sheetName: "Invalid Website",
       match: (l) => l.websiteStatus === "invalid",
+    },
+    {
+      id: "govt_junk",
+      label: "Govt / No-Contact (Skip)",
+      sheetName: "Govt_NoContact_Skip",
+      match: (l) => Boolean(l.isSkipRecommended),
     },
   ];
 
@@ -693,6 +740,7 @@
     validateIndianPhone,
     validateEmail,
     validateWebsite,
+    detectGovtOrNonTarget,
     enrichLead,
     deduplicateLeads,
     filterLeads,

@@ -4,8 +4,44 @@
   "use strict";
 
   const STORAGE_KEY = "apiConfig";
+  const BLOCKED_KEY = "blockedLeadFingerprints";
   const DEFAULT_BASE_URL = "http://localhost/AmanProjects";
   const CHUNK_SIZE = 50; // API allows max 250; 50 is safer for slow connections & progress updates
+
+  function buildLocalFingerprints(item) {
+    const keys = [];
+    if (item?.google_place_id) keys.push("pid:" + String(item.google_place_id).trim());
+    const n = String(item?.business_name || "").toLowerCase().replace(/\s+/g, " ").trim();
+    const a = String(item?.address || "").toLowerCase().replace(/\s+/g, " ").trim().slice(0, 80);
+    if (n) keys.push("na:" + n + "|" + a);
+    return keys;
+  }
+
+  function getBlockedSet() {
+    return new Promise((resolve) => {
+      chrome.storage.local.get([BLOCKED_KEY], (data) => {
+        const arr = Array.isArray(data?.[BLOCKED_KEY]) ? data[BLOCKED_KEY] : [];
+        resolve(new Set(arr));
+      });
+    });
+  }
+
+  async function addBlockedFingerprints(keys) {
+    if (!Array.isArray(keys) || keys.length === 0) return;
+    const set = await getBlockedSet();
+    let changed = false;
+    for (const k of keys) {
+      if (k && !set.has(k)) {
+        set.add(k);
+        changed = true;
+      }
+    }
+    if (changed) {
+      // Keep last 5000 fingerprints to stay well inside chrome.storage quota
+      const trimmed = Array.from(set).slice(-5000);
+      await new Promise((resolve) => chrome.storage.local.set({ [BLOCKED_KEY]: trimmed }, resolve));
+    }
+  }
 
   function normalizeBaseUrl(raw) {
     let url = String(raw || DEFAULT_BASE_URL).trim();
@@ -302,12 +338,41 @@
       return { ok: false, error: "Not connected. Please add an API Token or sign in first." };
     }
 
-    // Deduplicate by google_place_id so a single batch never hits UNIQUE constraint errors
+    const skipGovt = opts.skipGovt !== false;
+    const skipNoContact = opts.skipNoContact !== false;
+    const blockedSet = await getBlockedSet();
+
+    // Deduplicate + skip Govt schools/offices, no-contact junk, and previously blocked/deleted leads
     const seenPlaceIds = new Set();
     const mapped = [];
+    let skippedGovt = 0;
+    let skippedNoContact = 0;
+    let skippedLocalBlocked = 0;
+
     for (const raw of Array.isArray(rawLeads) ? rawLeads : []) {
-      const item = mapLeadToPayload(raw);
+      const enriched =
+        global.GMSFilters && typeof raw.isGovt === "undefined"
+          ? global.GMSFilters.enrichLead(raw)
+          : raw;
+
+      if (skipGovt && enriched.isGovt) {
+        skippedGovt++;
+        continue;
+      }
+      if (skipNoContact && enriched.isNoContactJunk) {
+        skippedNoContact++;
+        continue;
+      }
+
+      const item = mapLeadToPayload(enriched);
       if (!item) continue;
+
+      const fps = buildLocalFingerprints(item);
+      if (fps.some((k) => blockedSet.has(k))) {
+        skippedLocalBlocked++;
+        continue;
+      }
+
       if (item.google_place_id) {
         if (seenPlaceIds.has(item.google_place_id)) continue;
         seenPlaceIds.add(item.google_place_id);
@@ -316,7 +381,20 @@
     }
 
     if (mapped.length === 0) {
-      return { ok: false, error: "No valid leads to sync." };
+      return {
+        ok: true,
+        summary: {
+          total: 0,
+          inserted: 0,
+          updated: 0,
+          skipped: skippedLocalBlocked,
+          skippedGovt,
+          skippedNoContact,
+          skippedLocalBlocked,
+          failed: 0,
+          batchIds: [],
+        },
+      };
     }
 
     const keyword = opts.keyword || "";
@@ -331,7 +409,10 @@
       total: mapped.length,
       inserted: 0,
       updated: 0,
-      skipped: 0,
+      skipped: skippedLocalBlocked,
+      skippedGovt,
+      skippedNoContact,
+      skippedLocalBlocked,
       failed: 0,
       batchIds: [],
     };
@@ -401,6 +482,23 @@
       summary.failed += Number(s.failed) || 0;
       if (d.sync_batch_id) summary.batchIds.push(d.sync_batch_id);
 
+      // Remember blocked/archived/closed leads returned by server so future syncs skip them instantly
+      const serverResults = Array.isArray(d.results) ? d.results : [];
+      const newBlocked = [];
+      for (const r of serverResults) {
+        if (
+          r.action === "skipped_blocked" ||
+          r.action === "skipped_opted_out" ||
+          r.action === "skipped_archived" ||
+          r.action === "skipped_closed"
+        ) {
+          newBlocked.push(...buildLocalFingerprints(r));
+        }
+      }
+      if (newBlocked.length > 0) {
+        await addBlockedFingerprints(newBlocked);
+      }
+
       onProgress({
         currentChunk: c + 1,
         totalChunks: chunks.length,
@@ -426,6 +524,7 @@
     getConfig,
     saveConfig,
     clearAuth,
+    getBlockedSet,
     verifyToken,
     loginWithPassword,
     revokeAndDisconnect,
